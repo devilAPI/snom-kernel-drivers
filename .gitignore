@@ -2,3 +2,5 @@
 *.ko
 *.mod
 *.mod.c
+dist/
+build/

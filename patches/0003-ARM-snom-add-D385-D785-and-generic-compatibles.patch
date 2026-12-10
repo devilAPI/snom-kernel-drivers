@@ -1,0 +1,429 @@
+--- a/arch/arm/boot/dts/snom/Makefile
++++ b/arch/arm/boot/dts/snom/Makefile
+@@ -1,2 +1,4 @@
+ # SPDX-License-Identifier: GPL-2.0
+ dtb-$(CONFIG_ARCH_SNOM) += snom-d375.dtb
++dtb-$(CONFIG_ARCH_SNOM) += snom-d385.dtb
++dtb-$(CONFIG_ARCH_SNOM) += snom-d785.dtb
+--- a/arch/arm/boot/dts/snom/snom-d385.dts
++++ b/arch/arm/boot/dts/snom/snom-d385.dts
+@@ -0,0 +1,176 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * Snom D385 (Broadcom BCM11107 / BCMring).
++ *
++ * Only the blocks needed to boot a kernel and reach a console are described
++ * here.  Storage, Ethernet, LCD and the keypad are added by later patches.
++ *
++ * The D385 uses the same BCM11107 board design as the D375.  It is a
++ * separate machine name only because the stock rcS selects the phone
++ * type from it.
++ *
++ * The three PL190 VICs are all wired to the CPU IRQ line through an OR gate.
++ * The Linux VIC driver walks every registered VIC on each IRQ, so they are
++ * all described as root controllers; no extra OR-gate node is needed.
++ */
++
++/dts-v1/;
++
++/ {
++	model = "snomD385";
++	compatible = "snom,d385", "snom,bcm11107";
++	#address-cells = <1>;
++	#size-cells = <1>;
++	interrupt-parent = <&intc0>;
++
++	aliases {
++		serial0 = &uart0;
++		serial1 = &uart1;
++	};
++
++	chosen {
++		bootargs = "console=ttyAMA0,115200n8 earlycon rdinit=/init";
++		stdout-path = "serial0:115200n8";
++	};
++
++	memory@200000 {
++		device_type = "memory";
++		reg = <0x00200000 0x0fe00000>;
++	};
++
++	cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		cpu@0 {
++			device_type = "cpu";
++			compatible = "arm,arm1176jzf-s";
++			reg = <0>;
++		};
++	};
++
++	xtal25m: clock-25m {
++		compatible = "fixed-clock";
++		#clock-cells = <0>;
++		clock-frequency = <25000000>;
++		clock-output-names = "xtal25m";
++	};
++
++	apbclk: clock-apb {
++		compatible = "fixed-clock";
++		#clock-cells = <0>;
++		clock-frequency = <50000000>;
++		clock-output-names = "apb_pclk";
++	};
++
++	intc0: interrupt-controller@80200000 {
++		compatible = "arm,pl190-vic";
++		reg = <0x80200000 0x1000>;
++		interrupt-controller;
++		#interrupt-cells = <1>;
++	};
++
++	intc1: interrupt-controller@80201000 {
++		compatible = "arm,pl190-vic";
++		reg = <0x80201000 0x1000>;
++		interrupt-controller;
++		#interrupt-cells = <1>;
++	};
++
++	sintc: interrupt-controller@80100000 {
++		compatible = "arm,pl190-vic";
++		reg = <0x80100000 0x1000>;
++		interrupt-controller;
++		#interrupt-cells = <1>;
++	};
++
++	timer@80017000 {
++		compatible = "arm,sp804", "arm,primecell";
++		reg = <0x80017000 0x40>;
++		interrupts = <22>;
++		clocks = <&xtal25m>, <&xtal25m>, <&apbclk>;
++		clock-names = "timer1", "timer2", "apb_pclk";
++	};
++
++	uart0: serial@80012000 {
++		compatible = "arm,pl011", "arm,primecell";
++		reg = <0x80012000 0x1000>;
++		interrupt-parent = <&intc1>;
++		interrupts = <14>;
++		clocks = <&xtal25m>, <&apbclk>;
++		clock-names = "uartclk", "apb_pclk";
++	};
++
++	esw: ethernet@30400000 {
++		compatible = "snom,bcm11107-esw";
++		reg = <0x30400000 0x10000>;
++		interrupt-parent = <&intc0>;
++		interrupts = <27>;
++	};
++
++	dma: dma@30200000 {
++		compatible = "snom,bcm11107-dma";
++		reg = <0x30200000 0x1000>, <0x30300000 0x1000>;
++		interrupt-parent = <&intc0>;
++		interrupts = <0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15>;
++	};
++
++	apm: audio@30600000 {
++		compatible = "snom,bcm11107-apm";
++		reg = <0x30600000 0x1000>;
++		interrupt-parent = <&intc0>;
++		interrupts = <28>;
++	};
++
++	keypad: keypad@8000d000 {
++		compatible = "snom,d375-keypad";
++		reg = <0x8000d000 0x1000>;
++		interrupt-parent = <&intc1>;
++		interrupts = <16>;
++	};
++
++	lcd: lcd@30500000 {
++		compatible = "snom,d375-lcd";
++		reg = <0x30500000 0x1000>;
++	};
++
++	leds {
++		compatible = "snom,d375-leds";
++	};
++
++	nand: nand@80001800 {
++		compatible = "snom,d375-nand";
++		reg = <0x80001800 0x800>;
++	};
++
++	/* Emulator-only: root disk and network, not present on the phone. */
++	virtio0: virtio_mmio@30f00000 {
++		compatible = "virtio,mmio";
++		reg = <0x30f00000 0x200>;
++		interrupt-parent = <&intc1>;
++		interrupts = <15>;
++	};
++
++	virtio1: virtio_mmio@30f01000 {
++		compatible = "virtio,mmio";
++		reg = <0x30f01000 0x200>;
++		interrupt-parent = <&intc1>;
++		interrupts = <13>;
++	};
++
++	virtio2: virtio_mmio@30f02000 {
++		compatible = "virtio,mmio";
++		reg = <0x30f02000 0x200>;
++		interrupt-parent = <&intc1>;
++		interrupts = <11>;
++	};
++
++	uart1: serial@80013000 {
++		compatible = "arm,pl011", "arm,primecell";
++		reg = <0x80013000 0x1000>;
++		interrupt-parent = <&intc1>;
++		interrupts = <12>;
++		clocks = <&xtal25m>, <&apbclk>;
++		clock-names = "uartclk", "apb_pclk";
++	};
++};
+--- a/arch/arm/boot/dts/snom/snom-d785.dts
++++ b/arch/arm/boot/dts/snom/snom-d785.dts
+@@ -0,0 +1,177 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * Snom D785 (Broadcom BCM11107 / BCMring).
++ *
++ * Only the blocks needed to boot a kernel and reach a console are described
++ * here.  Storage, Ethernet, LCD and the keypad are added by later patches.
++ *
++ * The D785 is the same BCM11107 board as the D375/D385 for the CPU,
++ * NAND, keypad, APM audio and ESW Ethernet.  Its main panel is an
++ * ST7586S driven over SPI; that driver is not part of this tree yet, so
++ * the CLCD node below is only useful for the QEMU machine.
++ *
++ * The three PL190 VICs are all wired to the CPU IRQ line through an OR gate.
++ * The Linux VIC driver walks every registered VIC on each IRQ, so they are
++ * all described as root controllers; no extra OR-gate node is needed.
++ */
++
++/dts-v1/;
++
++/ {
++	model = "snomD785";
++	compatible = "snom,d785", "snom,bcm11107";
++	#address-cells = <1>;
++	#size-cells = <1>;
++	interrupt-parent = <&intc0>;
++
++	aliases {
++		serial0 = &uart0;
++		serial1 = &uart1;
++	};
++
++	chosen {
++		bootargs = "console=ttyAMA0,115200n8 earlycon rdinit=/init";
++		stdout-path = "serial0:115200n8";
++	};
++
++	memory@200000 {
++		device_type = "memory";
++		reg = <0x00200000 0x0fe00000>;
++	};
++
++	cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		cpu@0 {
++			device_type = "cpu";
++			compatible = "arm,arm1176jzf-s";
++			reg = <0>;
++		};
++	};
++
++	xtal25m: clock-25m {
++		compatible = "fixed-clock";
++		#clock-cells = <0>;
++		clock-frequency = <25000000>;
++		clock-output-names = "xtal25m";
++	};
++
++	apbclk: clock-apb {
++		compatible = "fixed-clock";
++		#clock-cells = <0>;
++		clock-frequency = <50000000>;
++		clock-output-names = "apb_pclk";
++	};
++
++	intc0: interrupt-controller@80200000 {
++		compatible = "arm,pl190-vic";
++		reg = <0x80200000 0x1000>;
++		interrupt-controller;
++		#interrupt-cells = <1>;
++	};
++
++	intc1: interrupt-controller@80201000 {
++		compatible = "arm,pl190-vic";
++		reg = <0x80201000 0x1000>;
++		interrupt-controller;
++		#interrupt-cells = <1>;
++	};
++
++	sintc: interrupt-controller@80100000 {
++		compatible = "arm,pl190-vic";
++		reg = <0x80100000 0x1000>;
++		interrupt-controller;
++		#interrupt-cells = <1>;
++	};
++
++	timer@80017000 {
++		compatible = "arm,sp804", "arm,primecell";
++		reg = <0x80017000 0x40>;
++		interrupts = <22>;
++		clocks = <&xtal25m>, <&xtal25m>, <&apbclk>;
++		clock-names = "timer1", "timer2", "apb_pclk";
++	};
++
++	uart0: serial@80012000 {
++		compatible = "arm,pl011", "arm,primecell";
++		reg = <0x80012000 0x1000>;
++		interrupt-parent = <&intc1>;
++		interrupts = <14>;
++		clocks = <&xtal25m>, <&apbclk>;
++		clock-names = "uartclk", "apb_pclk";
++	};
++
++	esw: ethernet@30400000 {
++		compatible = "snom,bcm11107-esw";
++		reg = <0x30400000 0x10000>;
++		interrupt-parent = <&intc0>;
++		interrupts = <27>;
++	};
++
++	dma: dma@30200000 {
++		compatible = "snom,bcm11107-dma";
++		reg = <0x30200000 0x1000>, <0x30300000 0x1000>;
++		interrupt-parent = <&intc0>;
++		interrupts = <0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15>;
++	};
++
++	apm: audio@30600000 {
++		compatible = "snom,bcm11107-apm";
++		reg = <0x30600000 0x1000>;
++		interrupt-parent = <&intc0>;
++		interrupts = <28>;
++	};
++
++	keypad: keypad@8000d000 {
++		compatible = "snom,d375-keypad";
++		reg = <0x8000d000 0x1000>;
++		interrupt-parent = <&intc1>;
++		interrupts = <16>;
++	};
++
++	lcd: lcd@30500000 {
++		compatible = "snom,d375-lcd";
++		reg = <0x30500000 0x1000>;
++	};
++
++	leds {
++		compatible = "snom,d375-leds";
++	};
++
++	nand: nand@80001800 {
++		compatible = "snom,d375-nand";
++		reg = <0x80001800 0x800>;
++	};
++
++	/* Emulator-only: root disk and network, not present on the phone. */
++	virtio0: virtio_mmio@30f00000 {
++		compatible = "virtio,mmio";
++		reg = <0x30f00000 0x200>;
++		interrupt-parent = <&intc1>;
++		interrupts = <15>;
++	};
++
++	virtio1: virtio_mmio@30f01000 {
++		compatible = "virtio,mmio";
++		reg = <0x30f01000 0x200>;
++		interrupt-parent = <&intc1>;
++		interrupts = <13>;
++	};
++
++	virtio2: virtio_mmio@30f02000 {
++		compatible = "virtio,mmio";
++		reg = <0x30f02000 0x200>;
++		interrupt-parent = <&intc1>;
++		interrupts = <11>;
++	};
++
++	uart1: serial@80013000 {
++		compatible = "arm,pl011", "arm,primecell";
++		reg = <0x80013000 0x1000>;
++		interrupt-parent = <&intc1>;
++		interrupts = <12>;
++		clocks = <&xtal25m>, <&apbclk>;
++		clock-names = "uartclk", "apb_pclk";
++	};
++};
+--- a/arch/arm/mach-snom/board.c
++++ b/arch/arm/mach-snom/board.c
+@@ -1,6 +1,6 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ /*
+- * Snom D375/D385 (Broadcom BCM11107 / BCMring) board support.
++ * Snom D375/D385/D785 (Broadcom BCM11107 / BCMring) board support.
+  *
+  * The machine is device-tree only.  The QEMU snom-d375 machine models the
+  * same PL190 VICs, SP804 timers and PL011 UARTs that this platform uses, so
+@@ -33,3 +33,12 @@
+ DT_MACHINE_START(SNOM_D385, "snomD385")
+ 	.dt_compat	= snom_d385_dt_compat,
+ MACHINE_END
++
++static const char *const snom_d785_dt_compat[] __initconst = {
++	"snom,d785",
++	NULL,
++};
++
++DT_MACHINE_START(SNOM_D785, "snomD785")
++	.dt_compat	= snom_d785_dt_compat,
++MACHINE_END
+--- a/drivers/input/keyboard/snom-keypad.c
++++ b/drivers/input/keyboard/snom-keypad.c
+@@ -143,6 +143,7 @@
+ 
+ static const struct of_device_id snom_keypad_of_match[] = {
+ 	{ .compatible = "snom,d375-keypad" },
++	{ .compatible = "snom,bcm11107-keypad" },
+ 	{ }
+ };
+ MODULE_DEVICE_TABLE(of, snom_keypad_of_match);
+--- a/drivers/misc/snomled.c
++++ b/drivers/misc/snomled.c
+@@ -66,6 +66,7 @@
+ 
+ static const struct of_device_id snomled_of_match[] = {
+ 	{ .compatible = "snom,d375-leds" },
++	{ .compatible = "snom,bcm11107-leds" },
+ 	{ }
+ };
+ MODULE_DEVICE_TABLE(of, snomled_of_match);
+--- a/drivers/mtd/nand/raw/snom_nand.c
++++ b/drivers/mtd/nand/raw/snom_nand.c
+@@ -138,6 +138,7 @@
+ 
+ static const struct of_device_id snom_nand_of_match[] = {
+ 	{ .compatible = "snom,d375-nand" },
++	{ .compatible = "snom,bcm11107-nand" },
+ 	{ }
+ };
+ MODULE_DEVICE_TABLE(of, snom_nand_of_match);
+--- a/drivers/video/fbdev/snom-lcd.c
++++ b/drivers/video/fbdev/snom-lcd.c
+@@ -185,6 +185,7 @@
+ 
+ static const struct of_device_id snom_lcd_of_match[] = {
+ 	{ .compatible = "snom,d375-lcd" },
++	{ .compatible = "snom,bcm11107-lcd" },
+ 	{ }
+ };
+ MODULE_DEVICE_TABLE(of, snom_lcd_of_match);

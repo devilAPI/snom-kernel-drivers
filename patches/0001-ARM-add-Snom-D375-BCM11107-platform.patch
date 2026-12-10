@@ -1,0 +1,981 @@
+--- a/arch/arm/Kconfig
++++ b/arch/arm/Kconfig
+@@ -370,6 +370,7 @@
+ source "arch/arm/mach-axxia/Kconfig"
+ 
+ source "arch/arm/mach-bcm/Kconfig"
++source "arch/arm/mach-snom/Kconfig"
+ 
+ source "arch/arm/mach-berlin/Kconfig"
+ 
+--- a/arch/arm/Makefile
++++ b/arch/arm/Makefile
+@@ -216,6 +216,7 @@
+ machine-$(CONFIG_ARCH_S5PV210)		+= s5pv210
+ machine-$(CONFIG_ARCH_SA1100)		+= sa1100
+ machine-$(CONFIG_ARCH_RENESAS)	 	+= shmobile
++machine-$(CONFIG_ARCH_SNOM)		+= snom
+ machine-$(CONFIG_ARCH_INTEL_SOCFPGA)	+= socfpga
+ machine-$(CONFIG_ARCH_STI)		+= sti
+ machine-$(CONFIG_ARCH_STM32)		+= stm32
+--- a/arch/arm/boot/dts/Makefile
++++ b/arch/arm/boot/dts/Makefile
+@@ -30,6 +30,7 @@
+ subdir-y += rockchip
+ subdir-y += samsung
+ subdir-y += sigmastar
++subdir-y += snom
+ subdir-y += socionext
+ subdir-y += st
+ subdir-y += sunplus
+--- a/drivers/irqchip/Kconfig
++++ b/drivers/irqchip/Kconfig
+@@ -77,7 +77,7 @@
+ 
+ config ARM_VIC_NR
+ 	int
+-	default 4 if ARCH_S5PV210
++	default 4 if ARCH_S5PV210 || ARCH_SNOM
+ 	default 2
+ 	depends on ARM_VIC
+ 	help
+--- a/drivers/video/fbdev/Kconfig
++++ b/drivers/video/fbdev/Kconfig
+@@ -1781,6 +1781,16 @@
+ 	  This driver is deprecated, please use the Hyper-V DRM driver at
+ 	  drivers/gpu/drm/hyperv (CONFIG_DRM_HYPERV) instead.
+ 
++config FB_SNOM_LCD
++	tristate "Snom D375/BCM11107 LCD controller"
++	depends on FB
++	select BACKLIGHT_CLASS_DEVICE
++	select FB_SYSMEM_HELPERS
++	help
++	  Framebuffer support for the LCD controller in the Snom D375 and
++	  D385 desk phones (Broadcom BCM11107).  The controller scans a
++	  480x272 32-bit BGRX buffer out of system memory.
++
+ config FB_SIMPLE
+ 	tristate "Simple framebuffer support"
+ 	depends on FB
+--- a/drivers/video/fbdev/Makefile
++++ b/drivers/video/fbdev/Makefile
+@@ -122,6 +122,7 @@
+ obj-$(CONFIG_FB_VGA16)            += vga16fb.o
+ obj-$(CONFIG_FB_OF)               += offb.o
+ obj-$(CONFIG_FB_SSD1307)	  += ssd1307fb.o
++obj-$(CONFIG_FB_SNOM_LCD)         += snom-lcd.o
+ obj-$(CONFIG_FB_SIMPLE)           += simplefb.o
+ 
+ # the test framebuffer is last
+--- a/drivers/input/keyboard/Kconfig
++++ b/drivers/input/keyboard/Kconfig
+@@ -792,4 +792,15 @@
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called cypress-sf.
+ 
++config KEYBOARD_SNOM
++	tristate "Snom D375/BCM11107 keypad"
++	depends on ARCH_SNOM || COMPILE_TEST
++	help
++	  Keypad matrix for the Snom D375 and D385 desk phones.  The raw
++	  matrix position is reported as the input event code, which is what
++	  the phone app expects.
++
++	  To compile this driver as a module, choose M here: the module
++	  will be called snom-keypad.
++
+ endif
+--- a/drivers/input/keyboard/Makefile
++++ b/drivers/input/keyboard/Makefile
+@@ -68,5 +68,6 @@
+ obj-$(CONFIG_KEYBOARD_TC3589X)		+= tc3589x-keypad.o
+ obj-$(CONFIG_KEYBOARD_TEGRA)		+= tegra-kbc.o
+ obj-$(CONFIG_KEYBOARD_TM2_TOUCHKEY)	+= tm2-touchkey.o
++obj-$(CONFIG_KEYBOARD_SNOM)		+= snom-keypad.o
+ obj-$(CONFIG_KEYBOARD_TWL4030)		+= twl4030_keypad.o
+ obj-$(CONFIG_KEYBOARD_XTKBD)		+= xtkbd.o
+--- a/drivers/misc/Kconfig
++++ b/drivers/misc/Kconfig
+@@ -661,4 +661,12 @@
+ source "drivers/misc/keba/Kconfig"
+ source "drivers/misc/amd-sbi/Kconfig"
+ source "drivers/misc/rp1/Kconfig"
++
++config SNOM_LED
++	tristate "Snom D375 LED command device"
++	depends on ARCH_SNOM || COMPILE_TEST
++	help
++	  Character device for the Snom D375/D385 key LED interface.  The
++	  phone app opens /dev/snomled and writes four-byte LED records.
++
+ endmenu
+--- a/drivers/misc/Makefile
++++ b/drivers/misc/Makefile
+@@ -74,4 +74,5 @@
+ obj-$(CONFIG_MCHP_LAN966X_PCI)	+= lan966x-pci.o
+ obj-y				+= keba/
+ obj-y				+= amd-sbi/
++obj-$(CONFIG_SNOM_LED)		+= snomled.o
+ obj-$(CONFIG_MISC_RP1)		+= rp1/
+--- a/drivers/mtd/nand/raw/Kconfig
++++ b/drivers/mtd/nand/raw/Kconfig
+@@ -538,4 +538,12 @@
+ 	  load time (assuming you build diskonchip as a module) with the module
+ 	  parameter "inftl_bbt_write=1".
+ 
++config MTD_NAND_SNOM
++	tristate "Snom D375/BCM11107 UMI NAND"
++	depends on ARCH_SNOM || COMPILE_TEST
++	help
++	  NAND controller behind the Broadcom BCM11107 UMI block, as used on
++	  the Snom D375/D385 desk phones.  The emulator exposes the same
++	  command/address/data register sequence.
++
+ endif # MTD_RAW_NAND
+--- a/drivers/mtd/nand/raw/Makefile
++++ b/drivers/mtd/nand/raw/Makefile
+@@ -69,5 +69,6 @@
+ nand-objs += nand_macronix.o
+ nand-objs += nand_micron.o
+ nand-objs += nand_sandisk.o
++obj-$(CONFIG_MTD_NAND_SNOM)	+= snom_nand.o
+ nand-objs += nand_samsung.o
+ nand-objs += nand_toshiba.o
+--- /dev/null
++++ b/arch/arm/mach-snom/Kconfig
+@@ -0,0 +1,17 @@
++# SPDX-License-Identifier: GPL-2.0
++config ARCH_SNOM
++	bool "Snom D375/D385 (Broadcom BCM11107)"
++	depends on ARCH_MULTI_V6
++	select ARM_AMBA
++	select ARM_VIC
++	select ARM_TIMER_SP804
++	select COMMON_CLK
++	select SERIAL_AMBA_PL011
++	select SERIAL_AMBA_PL011_CONSOLE
++	help
++	  Support for the Snom D375 and D385 desk phones, which use the
++	  Broadcom BCM11107 (BCMring) SoC with an ARM1176 core.
++
++	  This is a device-tree platform.  The peripheral blocks are the
++	  ARM PrimeCell PL190 VIC, SP804 dual timers and PL011 UARTs that
++	  are also emulated by the snom-d375 QEMU machine in this project.
+--- /dev/null
++++ b/arch/arm/mach-snom/Makefile
+@@ -0,0 +1,2 @@
++# SPDX-License-Identifier: GPL-2.0
++obj-y += board.o
+--- /dev/null
++++ b/arch/arm/mach-snom/board.c
+@@ -0,0 +1,35 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * Snom D375/D385 (Broadcom BCM11107 / BCMring) board support.
++ *
++ * The machine is device-tree only.  The QEMU snom-d375 machine models the
++ * same PL190 VICs, SP804 timers and PL011 UARTs that this platform uses, so
++ * the emulator and the phone share one description as far as the core
++ * peripherals are concerned.
++ *
++ * The machine name is what the stock rcS reads from /proc/cpuinfo "Hardware"
++ * to select the phone type, so it must be exactly snomD375 / snomD385.
++ */
++
++#include <linux/init.h>
++#include <linux/of_platform.h>
++
++#include <asm/mach/arch.h>
++
++static const char *const snom_d375_dt_compat[] __initconst = {
++	"snom,d375",
++	NULL,
++};
++
++static const char *const snom_d385_dt_compat[] __initconst = {
++	"snom,d385",
++	NULL,
++};
++
++DT_MACHINE_START(SNOM_D375, "snomD375")
++	.dt_compat	= snom_d375_dt_compat,
++MACHINE_END
++
++DT_MACHINE_START(SNOM_D385, "snomD385")
++	.dt_compat	= snom_d385_dt_compat,
++MACHINE_END
+--- /dev/null
++++ b/arch/arm/boot/dts/snom/Makefile
+@@ -0,0 +1,2 @@
++# SPDX-License-Identifier: GPL-2.0
++dtb-$(CONFIG_ARCH_SNOM) += snom-d375.dtb
+--- /dev/null
++++ b/arch/arm/boot/dts/snom/snom-d375.dts
+@@ -0,0 +1,151 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * Snom D375 (Broadcom BCM11107 / BCMring).
++ *
++ * Only the blocks needed to boot a kernel and reach a console are described
++ * here.  Storage, Ethernet, LCD and the keypad are added by later patches.
++ *
++ * The three PL190 VICs are all wired to the CPU IRQ line through an OR gate.
++ * The Linux VIC driver walks every registered VIC on each IRQ, so they are
++ * all described as root controllers; no extra OR-gate node is needed.
++ */
++
++/dts-v1/;
++
++/ {
++	model = "snomD375";
++	compatible = "snom,d375", "snom,bcm11107";
++	#address-cells = <1>;
++	#size-cells = <1>;
++	interrupt-parent = <&intc0>;
++
++	aliases {
++		serial0 = &uart0;
++		serial1 = &uart1;
++	};
++
++	chosen {
++		bootargs = "console=ttyAMA0,115200n8 earlycon rdinit=/init";
++		stdout-path = "serial0:115200n8";
++	};
++
++	memory@200000 {
++		device_type = "memory";
++		reg = <0x00200000 0x0fe00000>;
++	};
++
++	cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		cpu@0 {
++			device_type = "cpu";
++			compatible = "arm,arm1176jzf-s";
++			reg = <0>;
++		};
++	};
++
++	xtal25m: clock-25m {
++		compatible = "fixed-clock";
++		#clock-cells = <0>;
++		clock-frequency = <25000000>;
++		clock-output-names = "xtal25m";
++	};
++
++	apbclk: clock-apb {
++		compatible = "fixed-clock";
++		#clock-cells = <0>;
++		clock-frequency = <50000000>;
++		clock-output-names = "apb_pclk";
++	};
++
++	intc0: interrupt-controller@80200000 {
++		compatible = "arm,pl190-vic";
++		reg = <0x80200000 0x1000>;
++		interrupt-controller;
++		#interrupt-cells = <1>;
++	};
++
++	intc1: interrupt-controller@80201000 {
++		compatible = "arm,pl190-vic";
++		reg = <0x80201000 0x1000>;
++		interrupt-controller;
++		#interrupt-cells = <1>;
++	};
++
++	sintc: interrupt-controller@80100000 {
++		compatible = "arm,pl190-vic";
++		reg = <0x80100000 0x1000>;
++		interrupt-controller;
++		#interrupt-cells = <1>;
++	};
++
++	timer@80017000 {
++		compatible = "arm,sp804", "arm,primecell";
++		reg = <0x80017000 0x40>;
++		interrupts = <22>;
++		clocks = <&xtal25m>, <&xtal25m>, <&apbclk>;
++		clock-names = "timer1", "timer2", "apb_pclk";
++	};
++
++	uart0: serial@80012000 {
++		compatible = "arm,pl011", "arm,primecell";
++		reg = <0x80012000 0x1000>;
++		interrupt-parent = <&intc1>;
++		interrupts = <14>;
++		clocks = <&xtal25m>, <&apbclk>;
++		clock-names = "uartclk", "apb_pclk";
++	};
++
++	keypad: keypad@8000d000 {
++		compatible = "snom,d375-keypad";
++		reg = <0x8000d000 0x1000>;
++		interrupt-parent = <&intc1>;
++		interrupts = <16>;
++	};
++
++	lcd: lcd@30500000 {
++		compatible = "snom,d375-lcd";
++		reg = <0x30500000 0x1000>;
++	};
++
++	leds {
++		compatible = "snom,d375-leds";
++	};
++
++	nand: nand@80001800 {
++		compatible = "snom,d375-nand";
++		reg = <0x80001800 0x800>;
++	};
++
++	/* Emulator-only: root disk and network, not present on the phone. */
++	virtio0: virtio_mmio@30600000 {
++		compatible = "virtio,mmio";
++		reg = <0x30600000 0x200>;
++		interrupt-parent = <&intc1>;
++		interrupts = <15>;
++	};
++
++	virtio1: virtio_mmio@30601000 {
++		compatible = "virtio,mmio";
++		reg = <0x30601000 0x200>;
++		interrupt-parent = <&intc1>;
++		interrupts = <13>;
++	};
++
++	virtio2: virtio_mmio@30602000 {
++		compatible = "virtio,mmio";
++		reg = <0x30602000 0x200>;
++		interrupt-parent = <&intc1>;
++		interrupts = <11>;
++	};
++
++	uart1: serial@80013000 {
++		compatible = "arm,pl011", "arm,primecell";
++		reg = <0x80013000 0x1000>;
++		interrupt-parent = <&intc1>;
++		interrupts = <12>;
++		clocks = <&xtal25m>, <&apbclk>;
++		clock-names = "uartclk", "apb_pclk";
++	};
++};
+--- /dev/null
++++ b/drivers/video/fbdev/snom-lcd.c
+@@ -0,0 +1,203 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * Snom D375 (BCM11107) LCD controller.
++ *
++ * The BCM CLCD scans a 32-bit BGRX image out of system memory.  The QEMU
++ * snom-d375 machine models the same UPBASE register at offset 0x10 and copies
++ * the scanout buffer into its display surface, so this driver works unchanged
++ * in the emulator and gives us the first half of the phone's display support.
++ *
++ * The vendor kernel also programmed timing, power and backlight registers; they
++ * are added when the panel side is ported.  For the emulator only UPBASE is
++ * needed.
++ */
++
++#include <linux/backlight.h>
++#include <linux/dma-mapping.h>
++#include <linux/fb.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++
++#define SNOM_LCD_WIDTH		480
++#define SNOM_LCD_HEIGHT		272
++#define SNOM_LCD_VHEIGHT	(2 * SNOM_LCD_HEIGHT)
++#define SNOM_LCD_BPP		32
++#define SNOM_LCD_SIZE		(SNOM_LCD_WIDTH * SNOM_LCD_VHEIGHT * SNOM_LCD_BPP / 8)
++
++#define SNOM_LCD_UPBASE		0x10
++
++struct snom_lcd {
++	struct device *dev;
++	void __iomem *regs;
++	void *fb;
++	dma_addr_t fb_phys;
++	struct backlight_device *bl;
++	u32 palette[16];
++};
++
++static int snom_lcd_bl_update(struct backlight_device *bd)
++{
++	/* The emulated panel has no brightness register; keep the value. */
++	return 0;
++}
++
++static const struct backlight_ops snom_lcd_bl_ops = {
++	.update_status	= snom_lcd_bl_update,
++};
++
++static int snom_lcd_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
++			      u_int transp, struct fb_info *info)
++{
++	struct snom_lcd *lcd = info->par;
++	u32 value;
++
++	if (regno >= ARRAY_SIZE(lcd->palette))
++		return -EINVAL;
++
++	value = (red >> 8) << info->var.red.offset;
++	value |= (green >> 8) << info->var.green.offset;
++	value |= (blue >> 8) << info->var.blue.offset;
++	lcd->palette[regno] = value;
++
++	return 0;
++}
++
++static int snom_lcd_mmap(struct fb_info *info, struct vm_area_struct *vma)
++{
++	struct snom_lcd *lcd = info->par;
++
++	return dma_mmap_wc(lcd->dev, vma, lcd->fb, lcd->fb_phys,
++			   info->fix.smem_len);
++}
++
++static const struct fb_ops snom_lcd_ops = {
++	.owner			= THIS_MODULE,
++	__FB_DEFAULT_DMAMEM_OPS_RDWR,
++	__FB_DEFAULT_DMAMEM_OPS_DRAW,
++	.fb_mmap		= snom_lcd_mmap,
++	.fb_setcolreg		= snom_lcd_setcolreg,
++};
++
++static int snom_lcd_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct fb_info *info;
++	struct snom_lcd *lcd;
++	int ret;
++
++	info = framebuffer_alloc(sizeof(*lcd), dev);
++	if (!info)
++		return -ENOMEM;
++
++	lcd = info->par;
++	lcd->dev = dev;
++	lcd->regs = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(lcd->regs)) {
++		ret = PTR_ERR(lcd->regs);
++		goto err_release;
++	}
++
++	lcd->fb = dma_alloc_wc(dev, SNOM_LCD_SIZE, &lcd->fb_phys, GFP_KERNEL);
++	if (!lcd->fb) {
++		ret = -ENOMEM;
++		goto err_release;
++	}
++	memset(lcd->fb, 0, SNOM_LCD_SIZE);
++
++	info->screen_buffer = lcd->fb;
++	info->screen_size = SNOM_LCD_SIZE;
++	info->pseudo_palette = lcd->palette;
++	info->flags = FBINFO_VIRTFB;
++	info->fbops = &snom_lcd_ops;
++
++	info->fix = (struct fb_fix_screeninfo) {
++		.id		= "snom-lcd",
++		.type		= FB_TYPE_PACKED_PIXELS,
++		.visual		= FB_VISUAL_TRUECOLOR,
++		.accel		= FB_ACCEL_NONE,
++		.line_length	= SNOM_LCD_WIDTH * SNOM_LCD_BPP / 8,
++		.smem_start	= lcd->fb_phys,
++		.smem_len	= SNOM_LCD_SIZE,
++	};
++	info->var = (struct fb_var_screeninfo) {
++		.xres		= SNOM_LCD_WIDTH,
++		.yres		= SNOM_LCD_HEIGHT,
++		.xres_virtual	= SNOM_LCD_WIDTH,
++		.yres_virtual	= SNOM_LCD_VHEIGHT,
++		.xoffset	= 0,
++		.yoffset	= 0,
++		.bits_per_pixel	= SNOM_LCD_BPP,
++		.red		= { .offset = 16, .length = 8 },
++		.green		= { .offset = 8,  .length = 8 },
++		.blue		= { .offset = 0,  .length = 8 },
++		.transp		= { .offset = 24, .length = 8 },
++		.activate	= FB_ACTIVATE_NOW,
++		.vmode		= FB_VMODE_NONINTERLACED,
++		.width		= SNOM_LCD_WIDTH,
++		.height		= SNOM_LCD_HEIGHT,
++	};
++
++	ret = register_framebuffer(info);
++	if (ret)
++		goto err_free_fb;
++
++	platform_set_drvdata(pdev, info);
++	writel(lcd->fb_phys, lcd->regs + SNOM_LCD_UPBASE);
++
++	{
++		struct backlight_properties props = {
++			.type		= BACKLIGHT_RAW,
++			.max_brightness	= 32,
++			.brightness	= 16,
++		};
++
++		lcd->bl = devm_backlight_device_register(dev, "lcdfb-bl", dev,
++							 lcd, &snom_lcd_bl_ops,
++							 &props);
++		if (IS_ERR(lcd->bl))
++			dev_warn(dev, "cannot register backlight: %ld\n",
++				 PTR_ERR(lcd->bl));
++	}
++
++	dev_info(dev, "%ux%u %ubpp framebuffer at %pa\n",
++		 SNOM_LCD_WIDTH, SNOM_LCD_HEIGHT, SNOM_LCD_BPP, &lcd->fb_phys);
++
++	return 0;
++
++err_free_fb:
++	dma_free_wc(dev, SNOM_LCD_SIZE, lcd->fb, lcd->fb_phys);
++err_release:
++	framebuffer_release(info);
++	return ret;
++}
++
++static void snom_lcd_remove(struct platform_device *pdev)
++{
++	struct fb_info *info = platform_get_drvdata(pdev);
++	struct snom_lcd *lcd = info->par;
++
++	unregister_framebuffer(info);
++	dma_free_wc(lcd->dev, SNOM_LCD_SIZE, lcd->fb, lcd->fb_phys);
++	framebuffer_release(info);
++}
++
++static const struct of_device_id snom_lcd_of_match[] = {
++	{ .compatible = "snom,d375-lcd" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, snom_lcd_of_match);
++
++static struct platform_driver snom_lcd_driver = {
++	.probe	= snom_lcd_probe,
++	.remove	= snom_lcd_remove,
++	.driver	= {
++		.name		= "snom-lcd",
++		.of_match_table	= snom_lcd_of_match,
++	},
++};
++module_platform_driver(snom_lcd_driver);
++
++MODULE_DESCRIPTION("Snom D375/BCM11107 LCD framebuffer");
++MODULE_LICENSE("GPL");
+--- /dev/null
++++ b/drivers/input/keyboard/snom-keypad.c
+@@ -0,0 +1,160 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * Snom D375 (BCM11107) keypad matrix.
++ *
++ * Five 32-bit registers hold a 5x18 active-low matrix.  Each register covers
++ * two groups of nine keys: the upper half of the register holds one group and
++ * the lower half the next.  The phone app consumes the raw matrix position as
++ * the input event code, so this driver reports the matrix number unchanged
++ * rather than translating it to Linux KEY_* values.
++ *
++ * The QEMU snom-d375 machine implements the same registers and raises INTC1
++ * line 16 when a key changes.
++ */
++
++#include <linux/input.h>
++#include <linux/interrupt.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++
++#define SNOM_KEY_BANKS		5
++#define SNOM_KEY_HALF_BITS	9
++#define SNOM_KEY_CTRL		0x1c
++#define SNOM_KEY_CTRL_IE	BIT(1)
++
++struct snom_keypad {
++	struct device *dev;
++	struct input_dev *input;
++	void __iomem *regs;
++	u32 prev[SNOM_KEY_BANKS];
++	u32 valid_mask;
++};
++
++static unsigned int snom_key_code(unsigned int bank, unsigned int bit)
++{
++	if (bit < 16)
++		return bank * 32 + 16 + bit;
++
++	return bank * 32 + (bit - 16);
++}
++
++static void snom_keypad_scan(struct snom_keypad *kp)
++{
++	unsigned int bank, bit;
++
++	for (bank = 0; bank < SNOM_KEY_BANKS; bank++) {
++		u32 now = readl_relaxed(kp->regs + bank * 4);
++		u32 changed = (now ^ kp->prev[bank]) & kp->valid_mask;
++
++		if (!changed)
++			continue;
++
++		for (bit = 0; bit < 32; bit++) {
++			if (!(changed & BIT(bit)))
++				continue;
++
++			input_report_key(kp->input,
++					 snom_key_code(bank, bit),
++					 !(now & BIT(bit)));
++		}
++		kp->prev[bank] = now;
++	}
++
++	input_sync(kp->input);
++}
++
++static irqreturn_t snom_keypad_irq(int irq, void *data)
++{
++	struct snom_keypad *kp = data;
++
++	snom_keypad_scan(kp);
++
++	return IRQ_HANDLED;
++}
++
++static int snom_keypad_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct snom_keypad *kp;
++	struct input_dev *input;
++	int irq, ret;
++	unsigned int bit;
++
++	kp = devm_kzalloc(dev, sizeof(*kp), GFP_KERNEL);
++	if (!kp)
++		return -ENOMEM;
++
++	kp->dev = dev;
++	kp->regs = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(kp->regs))
++		return PTR_ERR(kp->regs);
++
++	/* Bits 0..8 and 16..24 of every bank are populated. */
++	for (bit = 0; bit < SNOM_KEY_HALF_BITS; bit++) {
++		kp->valid_mask |= BIT(bit);
++		kp->valid_mask |= BIT(bit + 16);
++	}
++
++	input = devm_input_allocate_device(dev);
++	if (!input)
++		return -ENOMEM;
++
++	input->name = "snom keypad";
++	input->phys = "snom-keypad/input0";
++	input->id.bustype = BUS_HOST;
++	input->id.vendor = 0x1a9a;
++	input->id.product = 0x0375;
++
++	__set_bit(EV_KEY, input->evbit);
++	for (bit = 0; bit < SNOM_KEY_BANKS * 32; bit++)
++		if (kp->valid_mask & BIT(bit % 32))
++			__set_bit(snom_key_code(bit / 32, bit % 32),
++				  input->keybit);
++
++	ret = input_register_device(input);
++	if (ret)
++		return ret;
++
++	kp->input = input;
++
++	/* Start from the current matrix so a held key is reported on change. */
++	for (bit = 0; bit < SNOM_KEY_BANKS; bit++)
++		kp->prev[bit] = readl_relaxed(kp->regs + bit * 4);
++
++	writel(SNOM_KEY_CTRL_IE, kp->regs + SNOM_KEY_CTRL);
++
++	irq = platform_get_irq(pdev, 0);
++	if (irq < 0)
++		return irq;
++
++	ret = devm_request_irq(dev, irq, snom_keypad_irq, IRQF_SHARED,
++			       "snom-keypad", kp);
++	if (ret)
++		return ret;
++
++	platform_set_drvdata(pdev, kp);
++	dev_info(dev, "keypad matrix at %pR, irq %d\n",
++		 platform_get_resource(pdev, IORESOURCE_MEM, 0), irq);
++
++	return 0;
++}
++
++static const struct of_device_id snom_keypad_of_match[] = {
++	{ .compatible = "snom,d375-keypad" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, snom_keypad_of_match);
++
++static struct platform_driver snom_keypad_driver = {
++	.probe	= snom_keypad_probe,
++	.driver	= {
++		.name		= "snom-keypad",
++		.of_match_table	= snom_keypad_of_match,
++	},
++};
++module_platform_driver(snom_keypad_driver);
++
++MODULE_DESCRIPTION("Snom D375/BCM11107 keypad matrix");
++MODULE_LICENSE("GPL");
+--- /dev/null
++++ b/drivers/misc/snomled.c
+@@ -0,0 +1,84 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * Snom D375 LED command device.
++ *
++ * The phone app opens /dev/snomled and writes four-byte records
++ * { key, value, key_in_second_bank, value }.  The real BCM11107 driver drives
++ * the key LEDs through the SPUMP block; the emulator does not model those
++ * pins, so this driver accepts the writes and discards them.  It exists so the
++ * app's LED initialisation succeeds and so the interface has a home when the
++ * real LED driver is ported.
++ */
++
++#include <linux/fs.h>
++#include <linux/miscdevice.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/uaccess.h>
++
++static ssize_t snomled_write(struct file *file, const char __user *buf,
++			     size_t len, loff_t *ppos)
++{
++	return len;
++}
++
++static ssize_t snomled_read(struct file *file, char __user *buf, size_t len,
++			    loff_t *ppos)
++{
++	return 0;
++}
++
++static long snomled_ioctl(struct file *file, unsigned int cmd,
++			  unsigned long arg)
++{
++	return 0;
++}
++
++static const struct file_operations snomled_fops = {
++	.owner		= THIS_MODULE,
++	.write		= snomled_write,
++	.read		= snomled_read,
++	.unlocked_ioctl	= snomled_ioctl,
++	.llseek		= noop_llseek,
++};
++
++static struct miscdevice snomled_misc = {
++	.minor	= MISC_DYNAMIC_MINOR,
++	.name	= "snomled",
++	.fops	= &snomled_fops,
++	.mode	= 0644,
++};
++
++static int snomled_probe(struct platform_device *pdev)
++{
++	int ret = misc_register(&snomled_misc);
++
++	if (ret)
++		dev_err(&pdev->dev, "cannot register /dev/snomled: %d\n", ret);
++	return ret;
++}
++
++static void snomled_remove(struct platform_device *pdev)
++{
++	misc_deregister(&snomled_misc);
++}
++
++static const struct of_device_id snomled_of_match[] = {
++	{ .compatible = "snom,d375-leds" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, snomled_of_match);
++
++static struct platform_driver snomled_driver = {
++	.probe	= snomled_probe,
++	.remove	= snomled_remove,
++	.driver	= {
++		.name		= "snom-leds",
++		.of_match_table	= snomled_of_match,
++	},
++};
++module_platform_driver(snomled_driver);
++
++MODULE_DESCRIPTION("Snom D375 LED command device");
++MODULE_LICENSE("GPL");
+--- /dev/null
++++ b/drivers/mtd/nand/raw/snom_nand.c
+@@ -0,0 +1,156 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * Snom D375/BCM11107 NAND behind the UMI controller.
++ *
++ * This is the emulator-facing core of the port: the QEMU snom-d375 machine
++ * exposes the K9F1G08 command/address/data registers at 0x80001800 and no
++ * hardware ECC.  The same register sequence is the one the vendor UMI driver
++ * uses; the BCH/ECC part for real hardware is still to be ported.
++ */
++
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/mtd/mtd.h>
++#include <linux/mtd/partitions.h>
++#include <linux/mtd/rawnand.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++
++#define SNOM_NAND_CMD	0x00
++#define SNOM_NAND_ADDR	0x04
++#define SNOM_NAND_DATA	0x08
++
++struct snom_nand {
++	void __iomem *base;
++	struct nand_chip chip;
++};
++
++static void snom_nand_cmd_ctrl(struct nand_chip *chip, int cmd,
++			       unsigned int ctrl)
++{
++	struct snom_nand *n = nand_get_controller_data(chip);
++
++	if (cmd == NAND_CMD_NONE)
++		return;
++	if (ctrl & NAND_CLE)
++		writeb(cmd, n->base + SNOM_NAND_CMD);
++	else if (ctrl & NAND_ALE)
++		writeb(cmd, n->base + SNOM_NAND_ADDR);
++}
++
++static u8 snom_nand_read_byte(struct nand_chip *chip)
++{
++	struct snom_nand *n = nand_get_controller_data(chip);
++
++	return readb(n->base + SNOM_NAND_DATA);
++}
++
++static void snom_nand_write_byte(struct nand_chip *chip, u8 byte)
++{
++	struct snom_nand *n = nand_get_controller_data(chip);
++
++	writeb(byte, n->base + SNOM_NAND_DATA);
++}
++
++static void snom_nand_read_buf(struct nand_chip *chip, u8 *buf, int len)
++{
++	struct snom_nand *n = nand_get_controller_data(chip);
++	int i;
++
++	for (i = 0; i < len; i++)
++		buf[i] = readb(n->base + SNOM_NAND_DATA);
++}
++
++static void snom_nand_write_buf(struct nand_chip *chip, const u8 *buf,
++				int len)
++{
++	struct snom_nand *n = nand_get_controller_data(chip);
++	int i;
++
++	for (i = 0; i < len; i++)
++		writeb(buf[i], n->base + SNOM_NAND_DATA);
++}
++
++static int snom_nand_dev_ready(struct nand_chip *chip)
++{
++	return 1;
++}
++
++static int snom_nand_probe(struct platform_device *pdev)
++{
++	struct snom_nand *n;
++	struct mtd_info *mtd;
++	int ret;
++
++	n = devm_kzalloc(&pdev->dev, sizeof(*n), GFP_KERNEL);
++	if (!n)
++		return -ENOMEM;
++
++	n->base = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(n->base))
++		return PTR_ERR(n->base);
++
++	nand_set_controller_data(&n->chip, n);
++	nand_set_flash_node(&n->chip, pdev->dev.of_node);
++	n->chip.legacy.cmd_ctrl = snom_nand_cmd_ctrl;
++	n->chip.legacy.read_byte = snom_nand_read_byte;
++	n->chip.legacy.write_byte = snom_nand_write_byte;
++	n->chip.legacy.read_buf = snom_nand_read_buf;
++	n->chip.legacy.write_buf = snom_nand_write_buf;
++	n->chip.legacy.dev_ready = snom_nand_dev_ready;
++	n->chip.legacy.chip_delay = 20;
++	n->chip.options |= NAND_NO_SUBPAGE_WRITE;
++	n->chip.ecc.engine_type = NAND_ECC_ENGINE_TYPE_NONE;
++	n->chip.ecc.placement = NAND_ECC_PLACEMENT_UNKNOWN;
++	n->chip.ecc.size = 2048;
++	n->chip.ecc.steps = 1;
++
++	ret = nand_scan(&n->chip, 1);
++	if (ret)
++		return ret;
++
++	mtd = nand_to_mtd(&n->chip);
++	/* The stock cmdline names the master "bcm_umi-nand". */
++	mtd->name = "bcm_umi-nand";
++
++	ret = mtd_device_parse_register(mtd, NULL, NULL, NULL, 0);
++	if (ret)
++		goto err_cleanup;
++
++	platform_set_drvdata(pdev, n);
++	dev_info(&pdev->dev, "NAND %llu MiB, %u byte pages, %u byte OOB\n",
++		 (unsigned long long)(mtd->size >> 20), mtd->writesize,
++		 mtd->oobsize);
++	return 0;
++
++err_cleanup:
++	nand_cleanup(&n->chip);
++	return ret;
++}
++
++static void snom_nand_remove(struct platform_device *pdev)
++{
++	struct snom_nand *n = platform_get_drvdata(pdev);
++
++	mtd_device_unregister(nand_to_mtd(&n->chip));
++	nand_cleanup(&n->chip);
++}
++
++static const struct of_device_id snom_nand_of_match[] = {
++	{ .compatible = "snom,d375-nand" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, snom_nand_of_match);
++
++static struct platform_driver snom_nand_driver = {
++	.probe	= snom_nand_probe,
++	.remove	= snom_nand_remove,
++	.driver	= {
++		.name		= "snom-nand",
++		.of_match_table	= snom_nand_of_match,
++	},
++};
++module_platform_driver(snom_nand_driver);
++
++MODULE_DESCRIPTION("Snom D375/BCM11107 UMI NAND");
++MODULE_LICENSE("GPL");

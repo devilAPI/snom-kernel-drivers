@@ -1,0 +1,102 @@
+name: build-release
+
+on:
+  push:
+    branches: [ master, main ]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-kernel-drivers
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      KVER: 6.18.67
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            make bc bison flex libssl-dev libelf-dev xz-utils \
+            gcc-arm-linux-gnueabi libc6-dev-armel-cross
+
+      - name: Cache the kernel tarball
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/snom-kernel
+          key: linux-${{ env.KVER }}
+
+      - name: Fetch and patch the kernel
+        run: |
+          mkdir -p "$HOME/.cache/snom-kernel" build
+          tarball="$HOME/.cache/snom-kernel/linux-$KVER.tar.xz"
+          [ -f "$tarball" ] || curl -L --fail --retry 3 -o "$tarball" \
+            "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$KVER.tar.xz"
+          tar -xJf "$tarball" -C build
+          echo "SRC=$PWD/build/linux-$KVER" >> "$GITHUB_ENV"
+          tools/apply.sh "$PWD/build/linux-$KVER"
+
+      - name: Build kernel and DTBs
+        run: |
+          make -C "$SRC" ARCH=arm CROSS_COMPILE=arm-linux-gnueabi- snom_d375_defconfig
+          make -C "$SRC" -j"$(nproc)" ARCH=arm CROSS_COMPILE=arm-linux-gnueabi- zImage dtbs
+
+      - name: Compute release version
+        id: version
+        run: |
+          git fetch --tags --force
+          last=$(git tag -l 'dev-*' | sed 's/^dev-//' | sort -n | tail -1)
+          echo "version=dev-$(( ${last:-0} + 1 ))" >> "$GITHUB_OUTPUT"
+
+      - name: Package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          pkg="dist/snom-kernel-drivers-$VERSION"
+          mkdir -p "$pkg/patches" "$pkg/src" "$pkg/tools" "$pkg/configs" "$pkg/dtbs"
+          cp patches/*.patch "$pkg/patches/"
+          cp -a src/. "$pkg/src/"
+          cp tools/apply.sh "$pkg/tools/"
+          cp configs/* "$pkg/configs/"
+          cp README.md LICENSE "$pkg/"
+          cp "$SRC/arch/arm/boot/zImage" "$SRC/arch/arm/boot/Image" "$pkg/"
+          cp "$SRC/System.map" "$pkg/System.map"
+          cp "$SRC/.config" "$pkg/config"
+          cp "$SRC"/arch/arm/boot/dts/snom/snom-d375.dtb \
+             "$SRC"/arch/arm/boot/dts/snom/snom-d385.dtb \
+             "$SRC"/arch/arm/boot/dts/snom/snom-d785.dtb "$pkg/dtbs/"
+          {
+            echo "version: $VERSION"
+            echo "commit: $GITHUB_SHA"
+            echo "kernel: linux-$KVER"
+            echo "built: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > "$pkg/RELEASE"
+          tar -C dist -czf "dist/snom-kernel-drivers-$VERSION.tar.gz" "snom-kernel-drivers-$VERSION"
+          sha256sum "dist/snom-kernel-drivers-$VERSION.tar.gz" \
+            > "dist/snom-kernel-drivers-$VERSION.tar.gz.sha256"
+
+      - name: Tag and publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag "$VERSION"
+          git push origin "$VERSION"
+          gh release create "$VERSION" \
+            "dist/snom-kernel-drivers-$VERSION.tar.gz" \
+            "dist/snom-kernel-drivers-$VERSION.tar.gz.sha256" \
+            --title "$VERSION" \
+            --notes "Automated build of \`$GITHUB_SHA\` against linux-$KVER.
+
+          Patches for the D375, D385 and D785, plus the built zImage and DTBs."

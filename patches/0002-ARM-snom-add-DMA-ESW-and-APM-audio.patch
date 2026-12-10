@@ -7871,15 +7871,6 @@
 +#endif /* _DMACHW_PRIV_H */
 --- a/arch/arm/boot/dts/snom/snom-d375.dts
 +++ b/arch/arm/boot/dts/snom/snom-d375.dts
-@@ -13,7 +13,7 @@
- /dts-v1/;
- 
- / {
--	model = "snomD375";
-+	model = "snom D375";
- 	compatible = "snom,d375", "snom,bcm11107";
- 	#address-cells = <1>;
- 	#size-cells = <1>;
 @@ -97,6 +97,27 @@
  		clock-names = "uartclk", "apb_pclk";
  	};
@@ -7908,15 +7899,9 @@
  	keypad: keypad@8000d000 {
  		compatible = "snom,d375-keypad";
  		reg = <0x8000d000 0x1000>;
-@@ -113,33 +134,21 @@
- 		compatible = "snom,d375-leds";
+@@ -119,23 +140,23 @@
  	};
  
--	nand: nand@80001800 {
--		compatible = "snom,d375-nand";
--		reg = <0x80001800 0x800>;
--	};
--
  	/* Emulator-only: root disk and network, not present on the phone. */
 -	virtio0: virtio_mmio@30600000 {
 +	virtio0: virtio_mmio@30f00000 {
@@ -7937,12 +7922,10 @@
  	};
  
 -	virtio2: virtio_mmio@30602000 {
--		compatible = "virtio,mmio";
++	virtio2: virtio_mmio@30f02000 {
+ 		compatible = "virtio,mmio";
 -		reg = <0x30602000 0x200>;
--		interrupt-parent = <&intc1>;
--		interrupts = <11>;
--	};
--
- 	uart1: serial@80013000 {
- 		compatible = "arm,pl011", "arm,primecell";
- 		reg = <0x80013000 0x1000>;
++		reg = <0x30f02000 0x200>;
+ 		interrupt-parent = <&intc1>;
+ 		interrupts = <11>;
+ 	};
